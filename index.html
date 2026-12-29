@@ -1,0 +1,74 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Amerta Printing</title>
+<meta name="claude:search" content="Alat untuk merapikan permintaan pelanggan dari chat menjadi ringkasan order yang bisa dikirim lewat WhatsApp atau disalin. Tidak menghitung dokumen keuangan.">
+<style>
+:root{--bg:#f7f6f3;--card:#fff;--ink:#17191c;--mute:#686d75;--line:#dedbd5;--acc:#c2571f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15161a;--card:#1f2126;--ink:#eee;--mute:#a2a6ae;--line:#383b42;--acc:#e8773a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#15161a;--card:#1f2126;--ink:#eee;--mute:#a2a6ae;--line:#383b42;--acc:#e8773a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:16px 16px 48px}
+h1{margin:0;font-size:22px;border-bottom:2px solid var(--acc);padding-bottom:8px}h2{font-size:17px;margin:24px 0 8px}p{color:var(--mute)}
+select{width:100%;margin-bottom:8px}input,textarea,button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}input,textarea{width:100%;margin-bottom:8px}button{cursor:pointer;margin:0 6px 8px 0}.y{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.c{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}pre{white-space:pre-wrap;background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:12px;font-size:14px}#galeri{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#galeri img{width:100%;height:90px;object-fit:cover;border-radius:8px}#galeri button{width:100%}#kertas img{width:100%;border:1px solid var(--line);background:#fff}label{display:block}#total{font-size:18px;font-weight:700}@media print{body{background:#fff}main>*:not(#kertas){display:none}main{padding:0;max-width:none}#kertas a,#kertas p{display:none}#kertas img{border:0}@page{size:A4;margin:10mm}}</style></head><body><main>
+<h1>Amerta Printing</h1><p>Masukkan pesan pelanggan, cek datanya, lalu kirim atau simpan.</p>
+<textarea id="chat" rows="7" placeholder="Salin pesan WhatsApp pelanggan, lalu letakkan di sini"></textarea><button class="y" id="rapi">Rapikan</button><button id="baru">Order baru</button>
+<h2>Periksa isian</h2><input id="klien" placeholder="Nama PT / klien"><input id="pic" placeholder="Nama kontak (PIC)"><label>Deadline <input id="deadline" type="date"></label><div id="items"></div><button id="tambah">+ Tambah item</button>
+<input id="transport" inputmode="decimal" placeholder="Transport"><textarea id="catatan" rows="2" placeholder="Catatan"></textarea>
+<h2>Foto</h2><input id="foto" type="file" accept="image/*" multiple><div id="galeri"></div><h2>Total otomatis</h2><div class="c" id="total"></div><h2>Hasil</h2><pre id="hasil"></pre><input id="wa" inputmode="numeric" placeholder="Nomor WA penerima"><button class="y" id="kirim">Kirim ke WhatsApp</button><button id="salin">Salin</button><button id="gambar">Jadikan gambar</button><button id="pdf">Cetak / PDF</button><div id="kertas"></div><p id="info" role="status"></p><p>Foto lokasi dikirim terpisah di WhatsApp.</p></main>
+<script>
+const $=i=>document.getElementById(i),F=['klien','pic','deadline','transport','catatan'];
+const kosong=()=>({klien:'',pic:'',deadline:'',transport:'',catatan:'',items:[]});
+const item=(o={})=>({toko:'',uraian:'',p:'',l:'',mode:'m2',harga:'',qty:'1',...o});
+const meter=s=>{const n=parseFloat(String(s).replace(',','.'));if(isNaN(n))return'';return String(+(/cm/i.test(s)||(n>10&&!/\d\s*m\b/i.test(s))?n/100:n).toFixed(3)).replace('.',',')};
+const des=s=>parseFloat(String(s||'').replace(',','.'))||0;
+const sub1=i=>Math.round(angka(i.harga)*(i.mode=='m2'?des(i.p)*des(i.l):i.mode=='m'?des(i.p):1)*(angka(i.qty)||1));
+const ket=i=>(i.p?i.p+(i.l?' × '+i.l:'')+' m':'(ukuran belum ada)')+(angka(i.harga)?` | ${rp(angka(i.harga))}${i.mode=='m2'?'/m²':i.mode=='m'?'/meter':''} × ${i.qty||1} = ${sub1(i)?rp(sub1(i)):'ukuran belum lengkap'}`:' | harga belum ada');
+const angka=s=>{const f=String(s||'').toLowerCase().split(/[*x×]/).map(p=>{const k=/(k|rb)/.test(p),n=p.replace(/[^\d.,]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.');return n?parseFloat(n)*(k?1000:1):NaN}).filter(n=>!isNaN(n));return f.length?f.reduce((a,b)=>a*b,1):0};
+const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+let foto=[];
+function urai(teks){const S=kosong();let toko='',w='',lain=[];
+const akhir=()=>{let x=S.items[S.items.length-1];return x&&!x.harga?x:null};
+for(let b of teks.split('\n')){b=b.replace(/^\[[^\]]*\]\s*[^:]*:\s*/,'').replace(/^[\s•\-*📝]+/u,'').trim();if(!b)continue;let m;
+if(m=b.match(/^nama\s*pt\s*(?:e|nya)?\s*:?\s*(.+)/i))S.klien=m[1];
+else if(m=b.match(/^nama\s*:\s*(.+)/i))S.pic=m[1];
+else if(m=b.match(/^dep(?:t|artment|artemen)\s*:\s*(.+)/i))S.pic+=S.pic?` (${m[1]})`:m[1];
+else if(m=b.match(/^deadline\s*:\s*(.+)/i)){const t=m[1].toLowerCase().match(/(\d{1,2})\s+(jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)\w*\s+(\d{4})/);if(t)S.deadline=`${t[3]}-${String('jan feb mar apr mei jun jul agu sep okt nov des'.split(' ').indexOf(t[2])+1).padStart(2,'0')}-${t[1].padStart(2,'0')}`;else lain.push('Deadline: '+m[1])}
+else if(/transport/i.test(b))S.transport=(b.match(/[\d.,]+\s*(k|rb)?\b/i)||[''])[0];
+else if(m=b.match(/^lebar\s*:?\s*([\d.,]+\s*(?:cm|m)?)/i))w=m[1];
+else if(m=b.match(/^tinggi\s*:?\s*([\d.,]+\s*(?:cm|m)?)/i)){S.items.push(item({toko,p:meter(w),l:meter(m[1])}));w=''}
+else if(m=b.match(/^(.*?)([\d.,]+\s*(?:cm|m)?\s*[x×]\s*[\d.,]+\s*(?:cm|m)?)(.*)$/i)){const[a,c]=m[2].split(/[x×]/i),cm=/cm/i.test(m[2])?'cm':'';S.items.push(item({toko,p:meter(a+cm),l:meter(c+cm),uraian:(m[1]+m[3]).trim()}))}
+else if(m=b.match(/^(?:iki\s*)?([\d.,]+\s*\*\s*)?([\d.,]+\s*(?:k|rb))$/i)){const pj=m[1]?meter(m[1].replace('*','')+'m'):'',h=m[2];let x=akhir();if(!x||(pj&&x.p&&des(x.p)!=des(pj))){x=item({toko});S.items.push(x)}x.harga=h;if(pj){x.p=pj;x.mode='m'}else x.mode='tetap'}
+else if(/^(ini form|detail|halo|hai|siang|pagi|sore|malam|mas\b|kak\b|oke?\b|iya|siap|ya\b|terima|makasih|diteruskan)/i.test(b))continue;
+else if(/^[A-Za-z][A-Za-z .&'-]{2,30}$/.test(b)&&b.split(' ').length<=4){toko=b;const x=S.items[S.items.length-1];if(x&&!x.toko)x.toko=b}
+else lain.push(b)}
+S.catatan=lain.join('; ');return S}
+let S=kosong();
+try{S={...S,...JSON.parse(localStorage.getItem('order'))};S.items=S.items.map(item)}catch(e){}
+function hasil(){const toko=[...new Set(S.items.map(i=>i.toko))];let n=0,t=`ORDER: ${S.klien||'(nama klien belum ada)'}\nPIC: ${S.pic||'-'}\nDeadline: ${S.deadline?new Date(S.deadline+'T00:00').toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):'-'}\n`;
+for(const k of toko){t+=`\nToko: ${k||'(belum ada)'}\n`;for(const i of S.items.filter(i=>i.toko==k))t+=`${++n}. ${i.uraian||'(jenis belum ada)'} | ${ket(i)}\n`}
+const tot=S.items.reduce((a,i)=>a+sub1(i),0)+angka(S.transport),kurang=S.items.filter(i=>!sub1(i)).length;
+if(S.transport)t+=`\nTransport: ${rp(angka(S.transport))}`;if(tot)t+=`\nTOTAL: ${rp(tot)}${kurang?` (${kurang} item belum lengkap)`:''}`;$('total').textContent=tot?rp(tot)+(kurang?` · ${kurang} item belum lengkap`:''):'Isi harga untuk menghitung';$('kertas').textContent='';if(S.catatan)t+=`\nCatatan: ${S.catatan}`;$('hasil').textContent=t.trim();
+try{localStorage.setItem('order',JSON.stringify(S))}catch(e){}return t.trim()}
+function tampil(){F.forEach(k=>$(k).value=S[k]);$('items').textContent='';
+S.items.forEach((it,n)=>{const d=document.createElement('div');d.className='c';
+for(const[k,p]of[['toko','Toko'],['uraian','Jenis pekerjaan'],['p','Panjang (m)'],['l','Lebar (m)'],['harga','Harga per meter'],['qty','Jumlah']]){const e=document.createElement('input');e.placeholder=p;e.value=it[k]??'1';if(k=='harga'||k=='qty')e.inputMode=k=='qty'?'numeric':'decimal';if(k=='p'||k=='l')e.inputMode='decimal';e.oninput=()=>{it[k]=e.value;hasil();jum()};d.append(e)}
+const o=document.createElement('select'),j=document.createElement('b'),jum=()=>j.textContent='Jumlah harga: '+(sub1(it)?rp(sub1(it)):'-');for(const[v,t]of[['m2','Harga per m² (panjang × lebar)'],['m','Harga per meter panjang'],['tetap','Harga tetap per unit']])o.add(new Option(t,v));o.value=it.mode;o.onchange=()=>{it.mode=o.value;hasil();jum()};jum();d.append(o,j,document.createElement('br'))
+const x=document.createElement('button');x.textContent='Hapus item';x.onclick=()=>{S.items.splice(n,1);tampil()};d.append(x);$('items').append(d)});hasil()}
+F.forEach(k=>$(k).oninput=()=>{S[k]=$(k).value;hasil()});
+$('rapi').onclick=()=>{if(!$('chat').value.trim()){$('info').textContent='Tempel chat dulu.';return}S=urai($('chat').value);tampil();$('info').textContent=`${S.items.length} item terbaca. Periksa sebelum dikirim.`};
+$('tambah').onclick=()=>{S.items.push(item({toko:S.items.at(-1)?.toko||''}));tampil()};
+$('baru').onclick=()=>{foto=[];galeri();S=kosong();$('chat').value='';$('info').textContent='';tampil()};
+try{$('wa').value=localStorage.getItem('wa')||''}catch(e){}
+$('kirim').onclick=()=>{const no=$('wa').value.replace(/\D/g,'').replace(/^0/,'62');try{localStorage.setItem('wa',no)}catch(e){}window.open('https://wa.me/'+no+'?text='+encodeURIComponent(hasil()),'_blank')};
+$('salin').onclick=()=>{const t=hasil();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>$('info').textContent='Tersalin.').catch(()=>$('info').textContent='Tekan lama pada hasil untuk menyalin.')};
+function galeri(){$('galeri').textContent='';$('kertas').textContent='';foto.forEach((f,n)=>{const d=document.createElement('div'),x=document.createElement('button');x.textContent='Hapus';x.onclick=()=>{foto.splice(n,1);galeri()};d.append(f.cloneNode(),x);$('galeri').append(d)})}
+$('foto').onchange=async e=>{for(const f of e.target.files){const u=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(f)}),im=new Image();im.src=u;try{await im.decode();foto.push(im)}catch(x){$('info').textContent='Ada foto yang tidak bisa dibaca.'}}e.target.value='';galeri()};
+function lembar(){const W=1240,c=document.createElement('canvas'),g=c.getContext('2d'),font='28px Arial';g.font=font;
+const baris=[];for(const p of hasil().split('\n')){let l='';for(const k of p.split(' ')){if(l&&g.measureText(l+' '+k).width>W-140){baris.push(l);l=k}else l=l?l+' '+k:k}baris.push(l)}
+const atas=200,tinggiFoto=Math.ceil(foto.length/2)*430;c.width=W;c.height=Math.max(1754,atas+baris.length*42+tinggiFoto+80);
+g.fillStyle='#fff';g.fillRect(0,0,W,c.height);g.fillStyle='#c2571f';g.font='bold 52px Arial';g.fillText('AMERTA PRINTING',70,100);g.fillRect(70,125,W-140,5);
+g.fillStyle='#111';g.font=font;baris.forEach((l,n)=>g.fillText(l,70,atas+n*42));
+foto.forEach((im,n)=>{const x=70+(n%2)*560,y=atas+baris.length*42+20+Math.floor(n/2)*430,s=Math.min(540/im.naturalWidth,410/im.naturalHeight);g.drawImage(im,x,y,im.naturalWidth*s,im.naturalHeight*s)});
+const u=c.toDataURL('image/jpeg',.9),img=new Image(),a=document.createElement('a'),p=document.createElement('p');img.src=u;a.href=u;a.download='order-amerta.jpg';a.textContent='Unduh gambar';a.style.color='var(--acc)';p.textContent='Atau tekan lama gambarnya, lalu simpan.';$('kertas').textContent='';$('kertas').append(img,a,p);return img}
+$('gambar').onclick=()=>lembar().scrollIntoView({behavior:'smooth'});
+$('pdf').onclick=async()=>{await lembar().decode();window.print()};
+tampil();
+</script></body></html>
